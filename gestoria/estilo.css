@@ -64,3 +64,14 @@ dialog { width: min(660px, 100%); max-width: 100%; max-height: 92dvh; margin: au
   h1 { font-size: 2.5rem; } dialog { margin: auto; border-radius: 12px; } #aviso { bottom: 28px; } .estante { margin: 0; gap: 6px; } .bandeja { margin: 0 0 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Fotos y PDF */
+#cabecera button { margin-left: auto; min-height: 44px; margin-block: -10px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; } #cabecera button:focus-visible { outline-color: #fff; }
+.subida { margin: 30px 0; padding-bottom: 26px; border-bottom: 1px solid var(--raya); } .subida h2 { margin-top: 0; } .subida .campos { margin-top: 12px; }
+.subir { position: relative; display: flex; align-items: center; justify-content: center; font-size: 1rem; color: var(--tampon); cursor: pointer; } .subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; } .subir:focus-within { outline: 3px solid var(--tampon); outline-offset: 2px; }
+.ejemplos { display: grid; grid-auto-flow: column; grid-auto-columns: 128px; gap: 14px; overflow-x: auto; background: var(--pared); padding: 16px var(--lado); margin: 12px calc(var(--lado) * -1) 0; } .ejemplos button { width: 100%; text-align: left; font-size: .92rem; font-weight: 600; line-height: 1.25; } .ejemplos img { display: block; width: 100%; height: 164px; object-fit: cover; object-position: top; margin-bottom: 8px; box-shadow: 2px 3px 0 #0000001f; }
+.leyendo { font-weight: 600; margin-top: 14px; } progress { width: 100%; height: 12px; margin-top: 10px; accent-color: var(--tampon); }
+.original { display: block; max-width: 100%; max-height: 420px; margin: 0 auto 14px; } .boton { display: inline-flex; align-items: center; text-decoration: none; } .pie .enlace { padding: 0; min-height: 0; } .pie a { color: var(--tampon); }
+#hoja form > label + label { margin-top: 14px; }
+@media (min-width: 800px) { .ejemplos { grid-auto-flow: row; grid-template-columns: repeat(5, 1fr); margin-inline: 0; padding: 16px; } }
+.bandeja { margin-top: 12px; }

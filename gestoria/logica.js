@@ -95,7 +95,8 @@ function leerFactura(txt, clientes) {
 }
 // Repasa los datos (leídos o corregidos a mano). «pide» es lo que habría que decirle al cliente.
 function revisar(f, t, otras = []) {
-  const p = [], di = (que, pide) => p.push({ que, pide });
+  const p = [], di = (que, pide) => p.push({ que, pide }), lineas = f.ivas || [f];
+  if (f.dudas?.length) di(`Se lee mal, compruébalo: ${f.dudas.join(', ')}`);
   if (!f.cliente) di('No se sabe de qué cliente es');
   if (!f.numero) di('Falta el número de factura', 'le falta el número de factura. Pide al proveedor una copia completa');
   if (!f.fecha) di('Falta la fecha', 'no lleva fecha. ¿Nos la puedes mandar completa?');
@@ -104,12 +105,12 @@ function revisar(f, t, otras = []) {
   else if (!nifValido(f.nif)) di('El NIF de quien la emite no es válido', `tiene un NIF que no es válido (${f.nif}). ¿Puedes pedir que lo corrijan?`);
   if (f.sentido === 'recibida' && !f.conNif) di('No lleva el NIF del cliente', 'no lleva tu NIF y así no podemos deducir el IVA. Pide que te hagan la factura con tus datos');
   if (f.total === null) di('Falta el total', 'no se lee el total. ¿Nos mandas otra foto?');
-  if (f.base === null || f.tipo === null) di('No separa la base y el IVA', 'no separa la base y el IVA. Pide la factura con el desglose');
+  if (lineas.some(x => x.base === null || x.tipo === null)) di('No separa la base y el IVA', 'no separa la base y el IVA. Pide la factura con el desglose');
   else {
-    const cuota = f.cuota ?? redondo(f.base * f.tipo / 100);
-    if (![0, 4, 10, 21].includes(f.tipo)) di(`Un IVA del ${f.tipo} % no es habitual`, `lleva un IVA del ${f.tipo} %. ¿Puedes confirmarlo con el proveedor?`);
-    const bien = redondo(f.base + cuota - f.retencion);
-    if (Math.abs(redondo(f.base * f.tipo / 100) - cuota) > 0.02) di('El IVA no corresponde a la base', 'tiene mal calculado el IVA. Pide que la corrijan');
+    const cuotaDe = x => x.cuota ?? redondo(x.base * x.tipo / 100), raro = lineas.find(x => ![0, 4, 10, 21].includes(x.tipo));
+    if (raro) di(`Un IVA del ${raro.tipo} % no es habitual`, `lleva un IVA del ${raro.tipo} %. ¿Puedes confirmarlo con el proveedor?`);
+    const bien = redondo(lineas.reduce((s, x) => s + x.base + cuotaDe(x), 0) - f.retencion);
+    if (lineas.some(x => Math.abs(redondo(x.base * x.tipo / 100) - cuotaDe(x)) > 0.02)) di('El IVA no corresponde a la base', 'tiene mal calculado el IVA. Pide que la corrijan');
     else if (f.total !== null && Math.abs(bien - f.total) > 0.02) di(`El total no cuadra: debería ser ${eur(bien)}`, `no cuadra: el total debería ser ${eur(bien)} y pone ${eur(f.total)}. Pide que la corrijan`);
   }
   if (f.sentido === 'recibida' && f.cuenta === '621' && !f.retencion) di('Alquiler sin retención', 'es de alquiler y no lleva retención. ¿Tiene el propietario un certificado que lo exima?');
