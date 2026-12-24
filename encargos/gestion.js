@@ -79,7 +79,7 @@ const parte = m => { const p = presupuesto(m.q); return `Mudanza de ${m.nombre |
 /* ---------- Enlace de seguimiento ---------- */
 function enlaceSeguimiento(id) {
   const e = encargo(id), r = ruta(), i = r.paradas.findIndex(p => p.id === id && p.que === 'entregar');
-  return enlace('#s=' + empaquetar({ e: e.estado, c: cliente(e), z: e.a, h: e.estado === 'entregado' ? e.prueba?.hora || '' : i < 0 ? '' : reloj(r.horas[i]), t: reloj(S.reloj) }));
+  return enlace('#s=' + empaquetar({ e: e.estado, c: cliente(e), z: e.a, h: e.estado === 'entregado' ? e.prueba?.hora || '' : i < 0 ? '' : reloj(r.horas[i]), t: reloj(S.reloj), i: e.estado === 'entregado' ? '' : e.incidencia?.tipo || '' }));
 }
 function compartirSeguimiento(id) {
   const url = enlaceSeguimiento(id), e = encargo(id);
@@ -89,8 +89,8 @@ function compartirSeguimiento(id) {
 }
 function verSeguimiento(s) {
   const pasos = ['pendiente', 'recogido', 'entregado'], n = pasos.indexOf(s.e);
-  return `<section class="seguir"><p class="guia">Tu entrega de ${esc(s.c)}</p><h1>${s.e === 'entregado' ? `Entregada${s.h ? ` a las ${s.h}` : ''}` : s.h ? `Llega sobre las ${s.h}` : 'En preparación'}</h1>
-    <ol class="pasos">${['Encargo apuntado', 'Recogido, va de camino', `Entregado${s.z ? ' en ' + zona(s.z) : ''}`].map((t, i) => `<li class="${i <= n ? 'hecho' : ''}"${i === n ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>
+  return `<section class="seguir"><p class="guia">Tu entrega de ${esc(s.c)}</p><h1>${s.e === 'entregado' ? `Entregada${s.h ? ` a las ${s.h}` : ''}` : s.h ? `Llega sobre las ${s.h}` : s.i ? 'Entrega pendiente' : 'En preparación'}</h1>
+    ${s.i ? `<p class="nota"><b>${INCIDENCIAS[s.i][2]}.</b> Te avisaremos en cuanto se resuelva.</p>` : ''}<ol class="pasos">${['Encargo apuntado', 'Recogido, va de camino', `Entregado${s.z ? ' en ' + zona(s.z) : ''}`].map((t, i) => `<li class="${i <= n ? 'hecho' : ''}"${i === n ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>
     <p class="pie">Situación a las ${s.t || 'hora desconocida'}. Demo de ${EMPRESA.nombre}, empresa ficticia.</p></section>`;
 }
 

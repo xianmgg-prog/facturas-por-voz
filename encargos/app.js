@@ -8,7 +8,7 @@ const fecha = s => s ? new Date(s + 'T12:00').toLocaleDateString('es-ES', { day:
 const zona = id => ZONAS[id] ? ZONAS[id][0] : 'sin indicar';
 const modoCliente = new URLSearchParams(location.search).has('cliente');
 let seguido = null, enviada = '';
-const CLAVE = 'fardel-encargos-2';
+const CLAVE = 'fardel-encargos-3';
 
 /* ---------- Datos ---------- */
 function datosIniciales() {
@@ -24,7 +24,7 @@ function datosIniciales() {
   }
   for (const [cliente, tipo, de, a, dest, hora, bultos] of HOY) enc.push({ id: id++, fecha: iso(hoy), cliente, tipo, de, a, dest, hora, bultos, precio: TARIFA[tipo], estado: 'pendiente' });
   return {
-    dia: iso(hoy), sig: id, encargos: enc, reloj: 540, en: EMPRESA.base, facturado: {}, borrador: null, lectura: null, gasto: null, facturas: facturasIniciales(iso(hoy)), gastos: gastosIniciales(iso(hoy)),
+    dia: iso(hoy), sig: id, encargos: enc, reloj: 540, en: EMPRESA.base, facturado: {}, reclamaciones: reclamacionesIniciales(enc, iso(hoy)), borrador: null, lectura: null, gasto: null, facturas: facturasIniciales(iso(hoy)), gastos: gastosIniciales(iso(hoy)),
     mudanzas: [mudanzaReservada('m0', 'Brais Otero', masDias(iso(hoy), 12)), { id: 'm1', nombre: 'Sofía Barreiro', nueva: true, q: { ...mudanzaVacia(), cosas: { ...PISO_TIPO }, de: 'Rúa do Progreso, Ourense', a: 'A Valenzá, Barbadás', km: 5, pisoDe: 3, ascDe: true, pisoA: 2, ascA: false, montaje: true, fecha: iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 12)) } }],
     ahorro: { encargos: 25, dias: 22, minAntes: 3, minDespues: 1, cierreAntes: 8, cierreDespues: 1.5, papelesAntes: 5, papelesDespues: 1.5, mudanzas: 10, sinVisita: 50, minVisita: 60, kmDia: 60, menosKm: 15, euroKm: 0.26, hora: 15, cuota: 120 }
   };
@@ -46,7 +46,7 @@ const cliente = e => CLIENTES.find(c => c.id === e.cliente)?.nombre || e.cliente
 const encargo = id => S.encargos.find(e => e.id === id);
 
 let vista = 'apuntar', ordenada = true, mesVisto = null, mudanza = null, escuchando = null;
-const sub = { mudanzas: 'presupuestos', dinero: 'cierre' };
+const sub = { reparto: 'ruta', mudanzas: 'presupuestos', dinero: 'cierre' };
 
 /* ---------- Piezas ---------- */
 function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('ver'); clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove('ver'), 3200); }
@@ -75,7 +75,7 @@ function verApuntar() {
   <section><h2>Encargos de hoy</h2><ul class="lista">${hoy.slice().reverse().map(e => `<li>
       <div><strong>${esc(cliente(e))}</strong><span>${zona(e.de)} → ${zona(e.a)}${e.dest ? ', ' + esc(e.dest) : ''}</span></div>
       <div class="der">${e.hora ? `<b>${e.hora}</b>` : ''}<span class="estado ${e.estado}">${e.estado}</span></div>
-      <div class="acciones"><button class="enlace" data-ir="seguimiento" data-id="${e.id}">Seguimiento</button>${e.tipo === 'voluminoso' ? `<button class="enlace" data-ir="deca" data-id="${e.id}">Documento de transporte</button>` : ''}</div></li>`).join('')}</ul></section></div>`;
+      <div class="acciones"><button class="enlace" data-ir="seguimiento" data-id="${e.id}">Seguimiento</button>${e.estado === 'entregado' ? '' : `<button class="enlace" data-ir="incidencia" data-id="${e.id}">${e.incidencia ? INCIDENCIAS[e.incidencia.tipo][0] : 'Incidencia'}</button>`}${e.tipo === 'voluminoso' ? `<button class="enlace" data-ir="deca" data-id="${e.id}">Documento de transporte</button>` : ''}</div></li>`).join('')}</ul></section></div>`;
 }
 function ficha(l) {
   const falta = c => !l[c] ? ' class="falta"' : '';
@@ -115,7 +115,7 @@ function leer() {
 
 /* ---------- Reparto ---------- */
 function ruta() {
-  const p = paradasDe(pendientes()), entrada = recorrer(p, S.reloj, S.en), orden = ordenar(p, S.reloj, S.en), mejor = recorrer(orden, S.reloj, S.en);
+  const p = paradasDe(pendientes().filter(e => !e.aparcado)), entrada = recorrer(p, S.reloj, S.en), orden = ordenar(p, S.reloj, S.en), mejor = recorrer(orden, S.reloj, S.en);
   return ordenada ? { paradas: orden, ...mejor, entrada, mejor } : { paradas: p, ...entrada, entrada, mejor };
 }
 const PX = (la, lo) => [(lo + 7.905) / 0.070 * 360, (42.3585 - la) / 0.0575 * 400];
@@ -131,7 +131,12 @@ function mapa(r) {
   </svg>`;
 }
 function verReparto() {
+  const pest = subtabs('reparto', sub.reparto, [['ruta', 'Ruta'], ['albaranes', 'Albaranes'], ['reclamaciones', 'Reclamaciones']]);
+  return pest + { ruta: verRuta, albaranes: verAlbaranes, reclamaciones: verReclamaciones }[sub.reparto]();
+}
+function verRuta() {
   const r = ruta(), hechas = deHoy().filter(e => e.estado === 'entregado').length, total = deHoy().length;
+  if (!r.paradas.length && apartados().length) return `<section><h1>Reparto de hoy</h1><p class="guia">La ruta está hecha. Quedan encargos apartados por una incidencia.</p>${verApartados()}</section>`;
   if (!r.paradas.length) return `<section><h1>Reparto de hoy</h1><p class="guia">Todo entregado: ${cuantos(hechas, 'encargo', 'encargos')}. Los próximos que apuntes aparecerán aquí ya ordenados.</p><button class="principal" data-ir="vista" data-v="dinero">Ver el cierre de mes</button></section>`;
   const menos = r.entrada.km - r.mejor.km;
   return `<div class="dos reparto"><section>
@@ -145,8 +150,8 @@ function verReparto() {
       <p class="det">${esc(cliente(e))}${p.que === 'entregar' && e.dest ? ', para ' + esc(e.dest) : ''}, ${cuantos(e.bultos, 'bulto', 'bultos')}</p>
       ${i ? '' : `<div class="fila"><button class="principal" data-ir="${p.que}" data-id="${e.id}">${p.que === 'recoger' ? 'Recogido' : 'Entregar y firmar'}</button>
         <a class="segundo" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(zona(p.zona) + ', Ourense')}">Cómo llegar</a>
-        ${p.que === 'entregar' ? `<a class="segundo" target="_blank" rel="noopener" href="${esc(whatsapp(`Hola, somos ${EMPRESA.nombre}. Vamos de camino con tu entrega de ${cliente(e)}. Llegamos sobre las ${reloj(r.horas[i])}. ¿Hay alguien para recibirla? Puedes ver cómo va aquí: ${enlaceSeguimiento(e.id)}`))}">Avisar</a>` : ''}</div>`}
-    </div><div class="der"><b>${reloj(r.horas[i])}</b>${p.limite ? `<span class="${tarde ? 'tarde' : ''}">${tarde ? 'tarde, era a las' : 'antes de las'} ${p.limite}</span>` : ''}</div></li>`; }).join('')}</ol></section></div>`;
+        ${p.que === 'entregar' ? `<a class="segundo" target="_blank" rel="noopener" href="${esc(whatsapp(`Hola, somos ${EMPRESA.nombre}. Vamos de camino con tu entrega de ${cliente(e)}. Llegamos sobre las ${reloj(r.horas[i])}. ¿Hay alguien para recibirla? Puedes ver cómo va aquí: ${enlaceSeguimiento(e.id)}`))}">Avisar</a>` : ''}<button class="segundo" data-ir="incidencia" data-id="${e.id}">Incidencia</button></div>`}
+    </div><div class="der"><b>${reloj(r.horas[i])}</b>${p.limite ? `<span class="${tarde ? 'tarde' : ''}">${tarde ? 'tarde, era a las' : 'antes de las'} ${p.limite}</span>` : ''}</div></li>`; }).join('')}</ol>${verApartados()}</section></div>`;
 }
 function hecha(id, que) {
   const r = ruta(), i = r.paradas.findIndex(p => p.id === id && p.que === que);
@@ -277,7 +282,7 @@ function pintar(arriba) {
 function abrirMudanza(m) { mudanza = m; vista = 'mudanzas'; m.nueva = false; pintar(true); }
 
 const HACER = {
-  ...HACER_GESTION,
+  ...HACER_GESTION, ...HACER_ARCHIVO,
   cerrar, leer, dictar,
   vista: b => { $('#aviso').classList.remove('ver'); vista = b.dataset.v; mudanza = null; pintar(true); },
   ejemplo: b => { S.borrador = MENSAJES[b.dataset.v][1]; $('#msj').value = S.borrador; leer(); },
@@ -344,7 +349,16 @@ document.addEventListener('submit', e => {
 // Con la demo abierta en dos pestañas, manda la última que guardó
 addEventListener('storage', e => { if (e.key !== CLAVE || !e.newValue || modoCliente || seguido) return; S = JSON.parse(e.newValue); if (mudanza) mudanza = S.mudanzas.find(m => m.id === mudanza.id) || null; if (!$('#hoja').open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) pintar(); });
 
+// Atajos para enseñar un apartado concreto: #reparto, #albaranes, #reclamaciones y #deca
+function abrirAtajo() {
+  const a = location.hash.slice(1); if (modoCliente || !['reparto', 'albaranes', 'reclamaciones', 'deca'].includes(a)) return false;
+  vista = a === 'deca' ? 'apuntar' : 'reparto'; if (a !== 'deca') sub.reparto = a === 'reparto' ? 'ruta' : a;
+  history.replaceState(null, '', location.pathname); pintar(true);
+  const e = a === 'deca' && deHoy().find(x => x.tipo === 'voluminoso'); if (e) verDeca(e.id);
+  return true;
+}
 function abrirEnlace() {
+  if (abrirAtajo()) return true;
   const m = location.hash.match(/^#([sm])=([\w-]+)$/); if (!m || modoCliente) return false;
   const o = desempaquetar(m[2]);
   if (m[1] === 's') { seguido = limpiarSeguimiento(o); if (!seguido) avisar('El enlace está incompleto. Pide que te lo envíen otra vez.'); pintar(true); return true; }

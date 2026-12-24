@@ -215,7 +215,7 @@ function limpiarSolicitud(o) {
 function limpiarSeguimiento(o) {
   if (!o || typeof o !== 'object' || !['pendiente', 'recogido', 'entregado'].includes(o.e)) return null;
   const hora = v => /^\d\d:\d\d$/.test(v) ? v : '';
-  return { e: o.e, c: String(o.c || '').slice(0, 80), z: ZONAS[o.z] ? o.z : '', h: hora(o.h), t: hora(o.t) };
+  return { e: o.e, c: String(o.c || '').slice(0, 80), z: ZONAS[o.z] ? o.z : '', h: hora(o.h), t: hora(o.t), i: Object.hasOwn(INCIDENCIAS, o.i) ? o.i : '' };
 }
 
 /* ---------- Documento de transporte ---------- */
@@ -223,3 +223,20 @@ function limpiarSeguimiento(o) {
 const DECA = [['cargador', 'Nombre del cargador'], ['nifCargador', 'NIF del cargador'], ['domicilio', 'Domicilio del cargador'], ['transportista', 'Nombre del transportista'], ['nifTransportista', 'NIF del transportista'],
   ['origen', 'Origen'], ['destino', 'Destino'], ['mercancia', 'Mercancía'], ['peso', 'Peso en kg'], ['fecha', 'Fecha', 'date'], ['matricula', 'Matrícula del vehículo']];
 const faltanDeca = d => DECA.filter(([k]) => !String(d[k] ?? '').trim()).map(x => x[1]);
+
+/* ---------- Albaranes y reclamaciones ---------- */
+// En un retraso no hay daño que fotografiar: cuenta el perjuicio
+const pruebasDe = r => r.tipo === 'retraso' ? { valor: 'justificante del perjuicio por el retraso' } : r.tipo === 'perdida' ? { valor: PRUEBAS.valor } : PRUEBAS;
+const numAlbaran = e => `A-${e.fecha.slice(2, 4)}-${String(e.id).padStart(4, '0')}`;
+// Todas las palabras buscadas tienen que aparecer, en cualquier orden
+function buscarAlbaranes(lista, texto, sinFirma, ficha) {
+  const p = llano(texto).split(/\s+/).filter(Boolean);
+  return lista.filter(e => e.estado === 'entregado' && (!sinFirma || !e.prueba) && (() => { const t = llano(ficha(e)); return p.every(x => t.includes(x)); })());
+}
+function estudiar(r, e) {
+  const plazo = RECLAMACIONES[r.tipo][1], limite = plazo === null ? '' : masDias(e.fecha, plazo);
+  const falta = Object.entries(pruebasDe(r)).filter(([k]) => !r[k]).map(([, n]) => n);
+  return { limite, enPlazo: !limite || r.fecha <= limite, falta, tope: r.tipo === 'retraso' ? e.precio : r.peso ? redondo(r.peso * IPREM_DIA / 3) : null };
+}
+// Primero las que están en plazo, y dentro de ellas la más antigua
+const ordenarReclamaciones = (l, enc) => l.slice().sort((a, b) => !!a.cerrada - !!b.cerrada || estudiar(b, enc(b.encargo)).enPlazo - estudiar(a, enc(a.encargo)).enPlazo || (a.fecha < b.fecha ? -1 : 1));

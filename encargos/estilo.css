@@ -106,3 +106,5 @@ main > .cambio, section > .cambio { max-width: 460px; margin-bottom: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { body > :not(dialog) , .no-papel, .cerrar { display: none !important; } dialog { position: static; width: 100%; max-height: none; padding: 0; } dialog::backdrop { display: none; } body { background: #fff; display: block; padding: 0; } }
+.aparte { margin-top: 28px; } #buscar { max-width: 520px; } #hallados .cab { margin-top: 4px; } .firma { height: 70px; margin-top: 12px; } dd .enlace { padding: 0; min-height: 0; } .opciones .marca { font-size: 1rem; }
+.reclama .der { max-width: 6.5em; } .papel + .nota { margin-bottom: 4px; }

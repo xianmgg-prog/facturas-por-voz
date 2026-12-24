@@ -75,3 +75,19 @@ const TIQUES = [
   [6, 'Gasolinera Ponte', 'combustible', 'f2', 68.9, true], [8, 'Ferretería Lola', 'material', '', 34.75, false], [11, 'Gasolinera Ponte', 'combustible', 'f1', 74.1, true]
 ];
 const FRASES_GASTO = ['Gasoil en Gasolinera Ponte, 62,40 euros, furgón 1', 'Cambio de aceite en Talleres Norte 118,50 € furgón 2 con factura', 'Aparcamiento 4,20 euros'];
+
+/* ---------- Incidencias y reclamaciones ---------- */
+// nombre, mensaje para quien recibe, título en el seguimiento, si la parada sale de la ruta
+const INCIDENCIAS = {
+  ausente: ['No había nadie', 'Hemos pasado con tu entrega de {c} y no había nadie. ¿Cuándo te viene bien que volvamos?', 'Hemos pasado y no había nadie', true],
+  direccion: ['No se encuentra la dirección', 'Traemos tu entrega de {c} y no encontramos la dirección. ¿Nos mandas la ubicación o un teléfono?', 'Falta aclarar la dirección', true],
+  retraso: ['Vamos con retraso', 'Vamos con retraso con tu entrega de {c}. {h}Perdona las molestias.', 'La entrega va con retraso', false],
+  golpe: ['El bulto tiene un golpe', 'Tu entrega de {c} ha sufrido un golpe. Le hemos hecho fotos y está anotado. ¿Prefieres recibirla y revisarla o que la devolvamos?', 'El bulto ha sufrido un golpe', false]
+};
+// nombre, días para reclamar desde la entrega (artículo 60 de la Ley 15/2009). null: no llegó, no hay entrega desde la que contar.
+const RECLAMACIONES = { visible: ['Golpe a la vista', 0], oculto: ['Daño que no se veía', 7], retraso: ['Llegó tarde', 21], perdida: ['No llegó', null] };
+const PRUEBAS = { fotos: 'fotos del daño y del embalaje', valor: 'factura con el valor de la mercancía' };
+// Límite legal por daño o pérdida: un tercio del IPREM diario por kilo (artículo 57). IPREM de 2026; revisar cada año.
+const IPREM_DIA = 20;
+// tipo, días entre la entrega y el aviso, kilos, fotos, valor, nota
+const QUEJAS = [['oculto', 3, 12, true, false, 'La caja venía bien, la pieza de dentro está rota'], ['oculto', 11, 4, true, true, 'Falta un tornillo y hay un roce'], ['retraso', 2, 6, false, false, 'Llegó por la tarde y el taller estaba parado']];
