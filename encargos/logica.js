@@ -124,10 +124,11 @@ function presupuesto(q, T = TARIFA_MUDANZA) {
 function ahorro(s) {
   const apuntar = s.encargos * s.dias * Math.max(0, s.minAntes - s.minDespues) / 60;
   const cierre = Math.max(0, s.cierreAntes - s.cierreDespues);
+  const papeles = Math.max(0, s.papelesAntes - s.papelesDespues);
   const visitas = s.mudanzas * s.sinVisita / 100 * s.minVisita / 60;
   const kmMes = s.kmDia * s.dias * s.menosKm / 100;
-  const horas = apuntar + cierre + visitas;
-  return { apuntar, cierre, visitas, horas, kmMes, eurosHoras: horas * s.hora, eurosKm: kmMes * s.euroKm, total: horas * s.hora + kmMes * s.euroKm };
+  const horas = apuntar + cierre + papeles + visitas;
+  return { apuntar, cierre, papeles, visitas, horas, kmMes, eurosHoras: horas * s.hora, eurosKm: kmMes * s.euroKm, total: horas * s.hora + kmMes * s.euroKm };
 }
 
 /* ---------- Archivo para la factura ---------- */
@@ -135,3 +136,90 @@ function csv(filas) {
   const c = v => typeof v === 'number' ? v.toFixed(2).replace('.', ',') : '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
   return '\ufeff' + filas.map(f => f.map(c).join(';')).join('\r\n');
 }
+
+/* ---------- Cobros ---------- */
+const DIA = 86400000;
+const diasEntre = (a, b) => Math.round((Date.UTC(...partes(b)) - Date.UTC(...partes(a))) / DIA);
+const partes = s => { const [a, m, d] = s.split('-').map(Number); return [a, m - 1, d]; };
+const masDias = (s, n) => { const [a, m, d] = partes(s); return new Date(Date.UTC(a, m, d + n)).toISOString().slice(0, 10); };
+const tramo = retraso => retraso <= 0 ? 0 : retraso <= 15 ? 1 : retraso <= 40 ? 2 : 3;
+// El tono sube con el retraso. Solo el tercero menciona la ley, y es para clientes de empresa.
+function recordatorio(f, nombre, hoy, dinero, dia) {
+  const r = diasEntre(f.vence, hoy), que = `la factura ${f.n}, de ${dinero(f.importe)}`;
+  return [
+    `Hola, ${nombre}. Os recordamos que ${que}, vence el ${dia(f.vence)}. Gracias.`,
+    `Hola, ${nombre}. Se nos ha quedado pendiente ${que}, que venció el ${dia(f.vence)}. ¿Podéis mirarlo? Si ya está pagada, no hagáis caso de este mensaje. Gracias.`,
+    `Hola, ${nombre}. Sigue pendiente ${que}, que venció hace ${r} días. ¿Nos decís qué día haréis el pago? Si hay algún problema con la factura, lo vemos.`,
+    `Hola, ${nombre}. ${que[0].toUpperCase() + que.slice(1)}, venció hace ${r} días y sigue sin pagar. Os pedimos el pago esta semana. La Ley 3/2004 permite reclamar intereses de demora y 40 € por costes de cobro, y preferimos no tener que hacerlo.`
+  ][tramo(r)];
+}
+
+/* ---------- Gastos ---------- */
+function leerGasto(txt) {
+  const t = llano(txt), g = { proveedor: '', cat: 'otros', furgon: '', total: '', nif: /factura/.test(t) && !/sin factura/.test(t) };
+  const m = t.match(/(\d{1,3}(?:\.\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*(?:€|euros?)(?:\s*(?:con|y)\s*(\d{1,2})\b)?/);
+  if (m) g.total = +(m[1].replace(/\./g, '') + '.' + (m[2] || (m[3] || '0').padStart(2, '0')));
+  g.cat = /gasoil|gasolina|diesel|combustible|gasolinera|repostar|repsol|cepsa|galp/.test(t) ? 'combustible' : /taller|aceite|rueda|neumatico|itv|averia|freno/.test(t) ? 'taller'
+    : /peaje|aparcamiento|parking|autopista/.test(t) ? 'peaje' : /ferreteria|caja|cinta|manta|embalaje|cuerda/.test(t) ? 'material' : 'otros';
+  const v = t.match(/(?:furgon|furgoneta|furgo)\s*(1|uno|2|dos)\b/);
+  if (v) g.furgon = /1|uno/.test(v[1]) ? 'f1' : 'f2';
+  g.proveedor = (txt.match(/\ben\s+((?:\p{Lu}[\p{L}]+\s?){1,3})/u) || ['', ''])[1].trim();
+  return g;
+}
+const sinIva = (total, tipo = 21) => redondo(total / (1 + tipo / 100));
+const repetido = (g, lista) => lista.some(x => x.fecha === g.fecha && x.total === g.total && llano(x.proveedor) === llano(g.proveedor));
+
+/* ---------- Agenda de mudanzas ---------- */
+const JORNADA = [8, 20];
+const cerrado = d => new Date(d + 'T12:00').getDay() === 0 || FESTIVOS.includes(d.slice(5));
+const reservas = (lista, dia, menos) => lista.filter(m => m.reserva && m.q.fecha === dia && m.id !== menos)
+  .map(m => { const p = presupuesto(m.q); return { m, furgon: m.reserva.furgon, de: m.reserva.inicio, a: m.reserva.inicio + p.duracion, gente: p.equipo }; });
+const cruza = (x, y) => x.de < y.a && y.de < x.a;
+// Gente ocupada a la vez: el máximo se da siempre al empezar alguna mudanza
+const ocupados = (rs, n) => Math.max(...[n, ...rs.filter(r => cruza(r, n))].map(x => x.de).filter(h => h >= n.de && h < n.a)
+  .map(h => rs.filter(r => r.de <= h && h < r.a).reduce((t, r) => t + r.gente, 0)));
+function hueco(lista, m, dia) {
+  if (cerrado(dia)) return null;
+  const rs = reservas(lista, dia, m.id), p = presupuesto(m.q);
+  // Se puede empezar a primera hora o una hora después de otra mudanza
+  for (const de of [JORNADA[0], ...rs.map(r => r.a + 1)].sort((a, b) => a - b)) for (const f of FLOTA) {
+    const n = { de, a: de + p.duracion, gente: p.equipo };
+    if (n.a > JORNADA[1] && de > JORNADA[0]) continue;
+    if (rs.some(r => r.furgon === f.id && r.de < n.a + 1 && n.de < r.a + 1)) continue;
+    if (ocupados(rs, n) + p.equipo > PLANTILLA) continue;
+    return { furgon: f.id, inicio: de };
+  }
+  return null;
+}
+function primerHueco(lista, m, desde) { for (let i = 0; i < 90; i++) { const d = masDias(desde, i), h = hueco(lista, m, d); if (h) return { fecha: d, ...h }; } return null; }
+function choques(lista, dia) {
+  const rs = reservas(lista, dia), mal = new Set();
+  for (const r of rs) {
+    const otros = rs.filter(x => x !== r);
+    if (otros.some(x => x.furgon === r.furgon && cruza(x, r)) || ocupados(otros, r) + r.gente > PLANTILLA) mal.add(r.m.id);
+  }
+  return mal;
+}
+
+/* ---------- Enlaces que llevan los datos dentro ---------- */
+// Van detrás de «#», así que el navegador no los envía al servidor.
+const empaquetar = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function desempaquetar(t) { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); } catch { return null; } }
+// Lo que llega de fuera se limpia: solo campos conocidos, con sus límites
+function limpiarSolicitud(o) {
+  if (!o || typeof o !== 'object' || !o.q || typeof o.q !== 'object') return null;
+  const txt = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', ent = (v, max) => Math.min(max, Math.max(0, Math.round(+v) || 0)), q = o.q, cosas = {};
+  for (const n of Object.keys(FICHA)) { const c = ent(q.cosas?.[n], 200); if (c) cosas[n] = c; }
+  return { id: 'c' + (txt(o.id, 20).replace(/\D/g, '') || Date.now()), nombre: txt(o.nombre, 80), q: { cosas, de: txt(q.de, 120), a: txt(q.a, 120), km: ent(q.km, 1500), pisoDe: ent(q.pisoDe, 30), pisoA: ent(q.pisoA, 30), ascDe: !!q.ascDe, ascA: !!q.ascA, montaje: !!q.montaje, fecha: /^\d{4}-\d\d-\d\d$/.test(q.fecha) ? q.fecha : '' } };
+}
+function limpiarSeguimiento(o) {
+  if (!o || typeof o !== 'object' || !['pendiente', 'recogido', 'entregado'].includes(o.e)) return null;
+  const hora = v => /^\d\d:\d\d$/.test(v) ? v : '';
+  return { e: o.e, c: String(o.c || '').slice(0, 80), z: ZONAS[o.z] ? o.z : '', h: hora(o.h), t: hora(o.t) };
+}
+
+/* ---------- Documento de transporte ---------- */
+// Datos mínimos del artículo 6 de la Orden FOM/2861/2012
+const DECA = [['cargador', 'Nombre del cargador'], ['nifCargador', 'NIF del cargador'], ['domicilio', 'Domicilio del cargador'], ['transportista', 'Nombre del transportista'], ['nifTransportista', 'NIF del transportista'],
+  ['origen', 'Origen'], ['destino', 'Destino'], ['mercancia', 'Mercancía'], ['peso', 'Peso en kg'], ['fecha', 'Fecha', 'date'], ['matricula', 'Matrícula del vehículo']];
+const faltanDeca = d => DECA.filter(([k]) => !String(d[k] ?? '').trim()).map(x => x[1]);

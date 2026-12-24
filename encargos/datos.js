@@ -58,3 +58,20 @@ const MUEBLES = [
 ];
 const PISO_TIPO = { 'Sofá de 3 plazas': 1, 'Mesa de comedor': 1, 'Silla': 6, 'Mueble de salón': 1, 'Televisor': 1, 'Cama de matrimonio': 1, 'Cama individual': 2, 'Armario de 2 puertas': 3, 'Mesilla': 3, 'Nevera': 1, 'Lavadora': 1, 'Caja mediana': 35, 'Escritorio': 1, 'Estantería': 1 };
 const TARIFA_MUDANZA = { hora: 30, furgon: 120, km: 0.6, cubo: 20, iva: 21 };
+
+/* ---------- Cobros, gastos, agenda y documento de transporte ---------- */
+// cliente, días desde que venció (negativo: aún no vence), importe con IVA, días desde el último aviso
+const FACTURAS = [
+  ['descanso', 48, 742.94, 20], ['recambios', 19, 186.34, null], ['gestoria', 6, 118.58, null], ['farmacia', -4, 163.35, null], ['floristeria', -12, 93.17, null]
+];
+const FLOTA = [{ id: 'f1', nombre: 'Furgón 1', matricula: '0000 BBB' }, { id: 'f2', nombre: 'Furgón 2', matricula: '0000 CCC' }];
+const PLANTILLA = 5;
+// Festivos nacionales de fecha fija. Faltan los autonómicos y locales.
+const FESTIVOS = ['01-01', '01-06', '05-01', '08-15', '10-12', '11-01', '12-06', '12-08', '12-25'];
+const GASTOS = { combustible: 'Combustible', taller: 'Taller', peaje: 'Peajes y aparcamiento', material: 'Material', otros: 'Otros' };
+// días atrás, proveedor, categoría, vehículo, total con IVA, ¿lleva el NIF de la empresa?
+const TIQUES = [
+  [1, 'Gasolinera Ponte', 'combustible', 'f1', 71.2, true], [3, 'Talleres Norte', 'taller', 'f2', 248.05, true], [4, 'Aparcamiento Centro', 'peaje', 'f1', 6.4, false],
+  [6, 'Gasolinera Ponte', 'combustible', 'f2', 68.9, true], [8, 'Ferretería Lola', 'material', '', 34.75, false], [11, 'Gasolinera Ponte', 'combustible', 'f1', 74.1, true]
+];
+const FRASES_GASTO = ['Gasoil en Gasolinera Ponte, 62,40 euros, furgón 1', 'Cambio de aceite en Talleres Norte 118,50 € furgón 2 con factura', 'Aparcamiento 4,20 euros'];

@@ -7,7 +7,8 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const fecha = s => s ? new Date(s + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }) : 'por confirmar';
 const zona = id => ZONAS[id] ? ZONAS[id][0] : 'sin indicar';
 const modoCliente = new URLSearchParams(location.search).has('cliente');
-const CLAVE = 'fardel-encargos-1';
+let seguido = null, enviada = '';
+const CLAVE = 'fardel-encargos-2';
 
 /* ---------- Datos ---------- */
 function datosIniciales() {
@@ -23,17 +24,21 @@ function datosIniciales() {
   }
   for (const [cliente, tipo, de, a, dest, hora, bultos] of HOY) enc.push({ id: id++, fecha: iso(hoy), cliente, tipo, de, a, dest, hora, bultos, precio: TARIFA[tipo], estado: 'pendiente' });
   return {
-    dia: iso(hoy), sig: id, encargos: enc, reloj: 540, en: EMPRESA.base, facturado: {}, borrador: null, lectura: null,
-    mudanzas: [{ id: 'm1', nombre: 'Sofía Barreiro', nueva: true, q: { ...mudanzaVacia(), cosas: { ...PISO_TIPO }, de: 'Rúa do Progreso, Ourense', a: 'A Valenzá, Barbadás', km: 5, pisoDe: 3, ascDe: true, pisoA: 2, ascA: false, montaje: true, fecha: iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 12)) } }],
-    ahorro: { encargos: 25, dias: 22, minAntes: 3, minDespues: 1, cierreAntes: 8, cierreDespues: 1.5, mudanzas: 10, sinVisita: 50, minVisita: 60, kmDia: 60, menosKm: 15, euroKm: 0.26, hora: 15, cuota: 120 }
+    dia: iso(hoy), sig: id, encargos: enc, reloj: 540, en: EMPRESA.base, facturado: {}, borrador: null, lectura: null, gasto: null, facturas: facturasIniciales(iso(hoy)), gastos: gastosIniciales(iso(hoy)),
+    mudanzas: [mudanzaReservada('m0', 'Brais Otero', masDias(iso(hoy), 12)), { id: 'm1', nombre: 'Sofía Barreiro', nueva: true, q: { ...mudanzaVacia(), cosas: { ...PISO_TIPO }, de: 'Rúa do Progreso, Ourense', a: 'A Valenzá, Barbadás', km: 5, pisoDe: 3, ascDe: true, pisoA: 2, ascA: false, montaje: true, fecha: iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 12)) } }],
+    ahorro: { encargos: 25, dias: 22, minAntes: 3, minDespues: 1, cierreAntes: 8, cierreDespues: 1.5, papelesAntes: 5, papelesDespues: 1.5, mudanzas: 10, sinVisita: 50, minVisita: 60, kmDia: 60, menosKm: 15, euroKm: 0.26, hora: 15, cuota: 120 }
   };
+}
+function mudanzaReservada(id, nombre, dia) {
+  while (cerrado(dia)) dia = masDias(dia, 1);
+  return { id, nombre, q: { ...mudanzaVacia(), cosas: { ...PISO_TIPO }, de: 'O Couto, Ourense', a: 'A Ponte, Ourense', fecha: dia }, reserva: { furgon: 'f1', inicio: 8 } };
 }
 const mudanzaVacia = () => ({ cosas: {}, de: '', a: '', km: 5, pisoDe: 1, ascDe: true, pisoA: 1, ascA: true, montaje: false, fecha: '' });
 let S;
 try { S = JSON.parse(localStorage.getItem(CLAVE)); } catch { /* sin almacenamiento */ }
 if (!S || S.dia !== iso(new Date())) S = datosIniciales();
-// El formulario del cliente no guarda nada hasta que se envía
-const guardar = enviar => { if (modoCliente && !enviar) return; try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch { /* la demo sigue en memoria */ } };
+// Ni el formulario del cliente ni el seguimiento guardan nada
+const guardar = () => { if (modoCliente || seguido) return; try { localStorage.setItem(CLAVE, JSON.stringify(S)); } catch { /* la demo sigue en memoria */ } };
 
 const deHoy = () => S.encargos.filter(e => e.fecha === S.dia);
 const pendientes = () => deHoy().filter(e => e.estado !== 'entregado');
@@ -41,6 +46,7 @@ const cliente = e => CLIENTES.find(c => c.id === e.cliente)?.nombre || e.cliente
 const encargo = id => S.encargos.find(e => e.id === id);
 
 let vista = 'apuntar', ordenada = true, mesVisto = null, mudanza = null, escuchando = null;
+const sub = { mudanzas: 'presupuestos', dinero: 'cierre' };
 
 /* ---------- Piezas ---------- */
 function avisar(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('ver'); clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove('ver'), 3200); }
@@ -68,7 +74,8 @@ function verApuntar() {
   </section>
   <section><h2>Encargos de hoy</h2><ul class="lista">${hoy.slice().reverse().map(e => `<li>
       <div><strong>${esc(cliente(e))}</strong><span>${zona(e.de)} → ${zona(e.a)}${e.dest ? ', ' + esc(e.dest) : ''}</span></div>
-      <div class="der">${e.hora ? `<b>${e.hora}</b>` : ''}<span class="estado ${e.estado}">${e.estado}</span></div></li>`).join('')}</ul></section></div>`;
+      <div class="der">${e.hora ? `<b>${e.hora}</b>` : ''}<span class="estado ${e.estado}">${e.estado}</span></div>
+      <div class="acciones"><button class="enlace" data-ir="seguimiento" data-id="${e.id}">Seguimiento</button>${e.tipo === 'voluminoso' ? `<button class="enlace" data-ir="deca" data-id="${e.id}">Documento de transporte</button>` : ''}</div></li>`).join('')}</ul></section></div>`;
 }
 function ficha(l) {
   const falta = c => !l[c] ? ' class="falta"' : '';
@@ -125,7 +132,7 @@ function mapa(r) {
 }
 function verReparto() {
   const r = ruta(), hechas = deHoy().filter(e => e.estado === 'entregado').length, total = deHoy().length;
-  if (!r.paradas.length) return `<section><h1>Reparto de hoy</h1><p class="guia">Todo entregado: ${cuantos(hechas, 'encargo', 'encargos')}. Los próximos que apuntes aparecerán aquí ya ordenados.</p><button class="principal" data-ir="vista" data-v="cierre">Ver el cierre de mes</button></section>`;
+  if (!r.paradas.length) return `<section><h1>Reparto de hoy</h1><p class="guia">Todo entregado: ${cuantos(hechas, 'encargo', 'encargos')}. Los próximos que apuntes aparecerán aquí ya ordenados.</p><button class="principal" data-ir="vista" data-v="dinero">Ver el cierre de mes</button></section>`;
   const menos = r.entrada.km - r.mejor.km;
   return `<div class="dos reparto"><section>
     <h1>Reparto de hoy</h1>
@@ -138,7 +145,7 @@ function verReparto() {
       <p class="det">${esc(cliente(e))}${p.que === 'entregar' && e.dest ? ', para ' + esc(e.dest) : ''}, ${cuantos(e.bultos, 'bulto', 'bultos')}</p>
       ${i ? '' : `<div class="fila"><button class="principal" data-ir="${p.que}" data-id="${e.id}">${p.que === 'recoger' ? 'Recogido' : 'Entregar y firmar'}</button>
         <a class="segundo" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(zona(p.zona) + ', Ourense')}">Cómo llegar</a>
-        ${p.que === 'entregar' ? `<a class="segundo" target="_blank" rel="noopener" href="${esc(whatsapp(`Hola, somos ${EMPRESA.nombre}. Vamos de camino con tu entrega de ${cliente(e)}. Llegamos sobre las ${reloj(r.horas[i])}. ¿Hay alguien para recibirla?`))}">Avisar</a>` : ''}</div>`}
+        ${p.que === 'entregar' ? `<a class="segundo" target="_blank" rel="noopener" href="${esc(whatsapp(`Hola, somos ${EMPRESA.nombre}. Vamos de camino con tu entrega de ${cliente(e)}. Llegamos sobre las ${reloj(r.horas[i])}. ¿Hay alguien para recibirla? Puedes ver cómo va aquí: ${enlaceSeguimiento(e.id)}`))}">Avisar</a>` : ''}</div>`}
     </div><div class="der"><b>${reloj(r.horas[i])}</b>${p.limite ? `<span class="${tarde ? 'tarde' : ''}">${tarde ? 'tarde, era a las' : 'antes de las'} ${p.limite}</span>` : ''}</div></li>`; }).join('')}</ol></section></div>`;
 }
 function hecha(id, que) {
@@ -162,12 +169,13 @@ function pedirFirma(id) {
 /* ---------- Mudanzas ---------- */
 function verMudanzas() {
   if (mudanza) return verMudanza();
-  const base = location.origin === 'null' ? '' : location.href.split(/[?#]/)[0] + '?cliente';
-  return `<div class="dos"><section><h1>Presupuestos de mudanza</h1>
+  const base = enlace('?cliente'), pest = subtabs('mudanzas', sub.mudanzas, [['presupuestos', 'Presupuestos'], ['agenda', 'Agenda']]);
+  if (sub.mudanzas === 'agenda') return `<section>${pest}${verAgenda()}</section>`;
+  return `${pest}<div class="dos"><section><h1>Presupuestos de mudanza</h1>
     <p class="guia">El cliente marca sus muebles desde su móvil y el presupuesto sale calculado, sin ir a ver el piso.</p>
     <div class="fila"><button class="principal" data-ir="nueva-mudanza">Nuevo presupuesto</button><a class="segundo" href="?cliente" target="_blank">Ver lo que ve el cliente</a><button class="segundo" data-ir="copiar" data-v="${esc(base)}">Copiar enlace</button></div>
-    <p class="pie">En la demo, la solicitud solo llega si se rellena en este mismo dispositivo.</p></section>
-    <section><h2>Solicitudes</h2><ul class="lista">${S.mudanzas.slice().reverse().map(m => { const p = presupuesto(m.q); return `<li><button class="tarjeta" data-ir="abrir-mudanza" data-id="${esc(m.id)}"><span><strong>${esc(m.nombre || 'Sin nombre')}</strong><span>${num(p.m3)} m³, ${esc(m.q.de || 'origen por indicar')} → ${esc(m.q.a || 'destino por indicar')}</span></span><span class="der"><b>${eur(p.total)}</b>${m.nueva ? '<span class="estado pendiente">nueva</span>' : ''}</span></button></li>`; }).join('')}</ul></section></div>`;
+    <p class="pie">El cliente te devuelve la solicitud por WhatsApp. Al abrir su enlace, aparece aquí.</p></section>
+    <section><h2>Solicitudes</h2><ul class="lista">${S.mudanzas.slice().reverse().map(m => { const p = presupuesto(m.q); return `<li><button class="tarjeta" data-ir="abrir-mudanza" data-id="${esc(m.id)}"><span><strong>${esc(m.nombre || 'Sin nombre')}</strong><span>${num(p.m3)} m³, ${esc(m.q.de || 'origen por indicar')} → ${esc(m.q.a || 'destino por indicar')}</span></span><span class="der"><b>${eur(p.total)}</b>${m.reserva ? '<span class="estado entregado">con día</span>' : m.nueva ? '<span class="estado pendiente">nueva</span>' : ''}</span></button></li>`; }).join('')}</ul></section></div>`;
 }
 function verMudanza() {
   const { q } = mudanza, sitio = (t, k) => `<fieldset><legend>${t}</legend>
@@ -185,9 +193,9 @@ function verMudanza() {
 function resumen() {
   const p = presupuesto(mudanza.q), max = TARIFA_MUDANZA.cubo * p.viajes;
   const van = `<div class="furgon" role="img" aria-label="${num(p.m3)} de ${max} metros cúbicos"><i style="width:${Math.min(100, p.m3 / max * 100)}%"></i></div><p><b>${num(p.m3)} m³</b> de ${max} m³${p.viajes > 1 ? `, ${p.viajes} viajes` : ', un viaje'}</p>`;
-  if (modoCliente) return `${van}<button class="principal"${p.objetos ? '' : ' disabled'}>Enviar solicitud</button>`;
+  if (modoCliente) return `${van}<button class="principal"${p.objetos ? '' : ' disabled'}>Preparar solicitud</button>`;
   if (!p.objetos) return `${van}<p class="guia">Añade muebles para ver el precio.</p>`;
-  return `${van}<dl><div><dt>${p.equipo} personas, ${num(p.duracion)} horas</dt><dd>${eur(p.mano)}</dd></div><div><dt>Furgón</dt><dd>${eur(p.furgon)}</dd></div><div><dt>Desplazamiento</dt><dd>${eur(p.ruta)}</dd></div><div><dt>IVA, ${TARIFA_MUDANZA.iva} %</dt><dd>${eur(p.iva)}</dd></div><div class="total"><dt>Total</dt><dd>${eur(p.total)}</dd></div></dl><button type="button" class="principal" data-ir="ver-presupuesto">Ver presupuesto</button>`;
+  return `${van}<dl><div><dt>${p.equipo} personas, ${num(p.duracion)} horas</dt><dd>${eur(p.mano)}</dd></div><div><dt>Furgón</dt><dd>${eur(p.furgon)}</dd></div><div><dt>Desplazamiento</dt><dd>${eur(p.ruta)}</dd></div><div><dt>IVA, ${TARIFA_MUDANZA.iva} %</dt><dd>${eur(p.iva)}</dd></div><div class="total"><dt>Total</dt><dd>${eur(p.total)}</dd></div></dl><button type="button" class="principal" data-ir="ver-presupuesto">Ver presupuesto</button>${notaReserva(mudanza)}<div class="fila">${mudanza.reserva ? `<a class="segundo" target="_blank" rel="noopener" href="${esc(whatsapp(parte(mudanza)))}">Parte al equipo</a><button type="button" class="segundo" data-ir="liberar">Liberar el día</button>` : '<button type="button" class="segundo" data-ir="reservar">Aceptada, reservar</button>'}</div>`;
 }
 function documento() {
   const { q, nombre } = mudanza, p = presupuesto(q), acc = (n, a) => `piso ${n}, ${a ? 'con' : 'sin'} ascensor`;
@@ -202,12 +210,19 @@ function documento() {
 }
 
 /* ---------- Cierre de mes ---------- */
+function descargar(nombre, filas) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv(filas)], { type: 'text/csv' })); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function meses() { return [...new Set(S.encargos.filter(e => e.estado === 'entregado').map(e => e.fecha.slice(0, 7)))].sort().reverse(); }
 function nombreMes(m) { return new Date(m + '-15T12:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }); }
 function grupos(m) {
   const g = new Map();
   for (const e of S.encargos) if (e.estado === 'entregado' && e.fecha.startsWith(m)) g.set(e.cliente, [...(g.get(e.cliente) || []), e]);
   return [...g].map(([id, l]) => ({ id, nombre: cliente(l[0]), l, sin: l.filter(e => !e.prueba), total: redondo(l.reduce((t, e) => t + e.precio, 0)), hecho: !!S.facturado[m + id] })).sort((a, b) => b.total - a.total);
+}
+function verDinero() {
+  const pest = subtabs('dinero', sub.dinero, [['cierre', 'Cierre'], ['cobros', 'Cobros'], ['gastos', 'Gastos']]);
+  return `${pest}${{ cierre: verCierre, cobros: () => `<section>${verCobros()}</section>`, gastos: verGastos }[sub.dinero]()}`;
 }
 function verCierre() {
   const ms = meses(), anterior = ms.find(m => m < S.dia.slice(0, 7)); mesVisto = ms.includes(mesVisto) ? mesVisto : anterior || ms[0];
@@ -226,33 +241,43 @@ function verCierre() {
 const CAMPOS = [
   ['Apuntar encargos', [['encargos', 'Encargos al día'], ['dias', 'Días de trabajo al mes'], ['minAntes', 'Minutos por encargo hoy'], ['minDespues', 'Minutos por encargo con la app']]],
   ['Cerrar el mes', [['cierreAntes', 'Horas hoy'], ['cierreDespues', 'Horas con la app']]],
+  ['Gastos y cobros', [['papelesAntes', 'Horas al mes hoy'], ['papelesDespues', 'Horas al mes con la app']]],
   ['Presupuestar mudanzas', [['mudanzas', 'Presupuestos al mes'], ['minVisita', 'Minutos por visita, con el viaje'], ['sinVisita', 'Se resuelven sin visita (%)']]],
   ['Conducir', [['kmDia', 'Kilómetros al día'], ['menosKm', 'Kilómetros que se evitan (%)'], ['euroKm', 'Coste por kilómetro (€)']]],
   ['Dinero', [['hora', 'Coste de una hora de trabajo (€)'], ['cuota', 'Tu cuota mensual (€)']]]
 ];
 function balance() {
-  const a = ahorro(S.ahorro), neto = a.total - S.ahorro.cuota, max = Math.max(a.apuntar, a.cierre, a.visitas, 0.1);
+  const a = ahorro(S.ahorro), neto = a.total - S.ahorro.cuota, max = Math.max(a.apuntar, a.cierre, a.papeles, a.visitas, 0.1);
   return `<p class="gordo">${num(a.horas, 0)} horas al mes</p><p>${eur(a.total)} al mes entre tiempo y kilómetros. ${neto >= 0 ? `Quedan ${eur(neto)} tras pagar la cuota.` : `Faltan ${eur(-neto)} para cubrir la cuota.`}</p>
-    <ul class="barras">${[['Apuntar', a.apuntar], ['Cierre', a.cierre], ['Visitas', a.visitas]].map(([n, v]) => `<li><span>${n}</span><i style="width:${v / max * 100}%"></i><b>${num(v)} h</b></li>`).join('')}</ul><p>Además, ${num(a.kmMes, 0)} km menos: ${eur(a.eurosKm)}.</p>`;
+    <ul class="barras">${[['Apuntar', a.apuntar], ['Cierre', a.cierre], ['Papeles', a.papeles], ['Visitas', a.visitas]].map(([n, v]) => `<li><span>${n}</span><i style="width:${v / max * 100}%"></i><b>${num(v)} h</b></li>`).join('')}</ul><p>Además, ${num(a.kmMes, 0)} km menos: ${eur(a.eurosKm)}.</p>`;
 }
 const verAhorro = () => `<form id="ahorro" class="dos"><section><h1>Cuánto se ahorra</h1><p class="guia">Pregunta estas cifras al cliente y cámbialas delante de él. Las que ves son supuestos de partida, no datos medidos.</p>
   ${CAMPOS.map(([t, l]) => `<fieldset><legend>${t}</legend><div class="campos">${l.map(([k, n]) => `<label>${n}<input type="number" min="0" step="any" inputmode="decimal" name="${k}" value="${S.ahorro[k]}"></label>`).join('')}</div></fieldset>`).join('')}
   <p class="pie">Los 0,26 € por kilómetro son la <a href="https://www.lamoncloa.gob.es/serviciosdeprensa/notasprensa/hacienda/paginas/2023/170723-hacienda-actualiza-compensacion-kilometraje.aspx" target="_blank" rel="noopener">referencia de Hacienda</a> para vehículo propio.</p>
   <button type="button" class="enlace" data-ir="reiniciar">Volver a empezar la demo</button></section><aside id="balance">${balance()}</aside></form>`;
 
+// Lo facturado pasa a cobros; si se desmarca, se quita
+function apuntarCobro(k, id) {
+  S.facturas = S.facturas.filter(f => f.origen !== k);
+  if (S.facturado[k]) S.facturas.push({ n: `F-${Math.max(100, ...S.facturas.map(f => +f.n.slice(2))) + 1}`, origen: k, cliente: id, vence: masDias(S.dia, 30), importe: redondo(grupos(mesVisto).find(g => g.id === id).total * 1.21), aviso: '', pagada: false });
+}
+
 /* ---------- Pantalla ---------- */
-const VISTAS = { apuntar: ['Apuntar', verApuntar], reparto: ['Reparto', verReparto], mudanzas: ['Mudanzas', verMudanzas], cierre: ['Cierre', verCierre], ahorro: ['Ahorro', verAhorro] };
+const VISTAS = { apuntar: ['Apuntar', verApuntar], reparto: ['Reparto', verReparto], mudanzas: ['Mudanzas', verMudanzas], dinero: ['Dinero', verDinero], ahorro: ['Ahorro', verAhorro] };
 function pintar(arriba) {
   guardar();
+  document.body.classList.toggle('suelta', modoCliente || !!seguido);
+  if (seguido) { $('#cabecera').innerHTML = '<p><b>Fardel</b> <span>Recados y mudanzas. Empresa ficticia.</span></p>'; $('#pestanas').innerHTML = ''; $('#app').innerHTML = verSeguimiento(seguido); return; }
   $('#cabecera').innerHTML = `<p><b>Fardel</b> <span>${modoCliente ? 'Recados y mudanzas. Empresa ficticia.' : 'Demo con datos inventados'}</span></p>`;
   $('#pestanas').innerHTML = modoCliente ? '' : Object.entries(VISTAS).map(([k, [n]]) => `<button data-ir="vista" data-v="${k}"${k === vista ? ' aria-current="page"' : ''}>${n}</button>`).join('');
-  $('#app').innerHTML = modoCliente ? (mudanza ? verMudanza() : '<section><h1>Solicitud enviada</h1><p class="guia">Gracias. Te enviaremos el presupuesto por escrito con el precio desglosado.</p><p class="pie">Es una demo: la solicitud aparece en «Mudanzas» en este mismo dispositivo.</p></section>') : VISTAS[vista][1]();
+  $('#app').innerHTML = modoCliente ? (mudanza ? verMudanza() : '<section><h1>Tu solicitud está lista</h1><p class="guia">Solo falta mandársela a la empresa. El mensaje ya lleva tu lista.</p><div class="fila"><a class="principal" target="_blank" rel="noopener" href="' + esc(whatsapp(`Hola, os mando los datos de mi mudanza: ${enviada}`)) + '">Enviar por WhatsApp</a><button class="segundo" data-ir="copiar" data-v="' + esc(enviada) + '">Copiar enlace</button></div></section>') : VISTAS[vista][1]();
   document.body.dataset.vista = modoCliente ? 'cliente' : vista;
   if (arriba) { scrollTo(0, 0); $('#app').focus({ preventScroll: true }); }
 }
 function abrirMudanza(m) { mudanza = m; vista = 'mudanzas'; m.nueva = false; pintar(true); }
 
 const HACER = {
+  ...HACER_GESTION,
   cerrar, leer, dictar,
   vista: b => { $('#aviso').classList.remove('ver'); vista = b.dataset.v; mudanza = null; pintar(true); },
   ejemplo: b => { S.borrador = MENSAJES[b.dataset.v][1]; $('#msj').value = S.borrador; leer(); },
@@ -268,10 +293,10 @@ const HACER = {
   'piso-tipo': () => { mudanza.q.cosas = { ...PISO_TIPO }; pintar(); },
   'ver-presupuesto': documento, imprimir: () => print(),
   copiar: b => copiar(b.dataset.v, 'Enlace copiado.'),
-  facturado: b => { const k = mesVisto + b.dataset.v; S.facturado[k] = !S.facturado[k]; b.setAttribute('aria-pressed', S.facturado[k]); b.textContent = S.facturado[k] ? 'Facturado ✓' : 'Marcar facturado'; guardar(); },
+  facturado: b => { const k = mesVisto + b.dataset.v; S.facturado[k] = !S.facturado[k]; apuntarCobro(k, b.dataset.v); b.setAttribute('aria-pressed', S.facturado[k]); b.textContent = S.facturado[k] ? 'Facturado ✓' : 'Marcar facturado'; guardar(); },
   csv: () => {
     const filas = [['Cliente', 'Fecha', 'Servicio', 'Recogida', 'Entrega', 'Recibe', 'Hora', 'Importe sin IVA'], ...grupos(mesVisto).flatMap(g => g.l.map(e => [g.nombre, e.fecha, TIPOS[e.tipo], zona(e.de), zona(e.a), e.prueba?.quien || 'SIN FIRMA', e.prueba?.hora || '', e.precio]))];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv(filas)], { type: 'text/csv' })); a.download = `servicios-${mesVisto}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    descargar(`servicios-${mesVisto}.csv`, filas);
   },
   reiniciar: () => { S = datosIniciales(); vista = 'apuntar'; pintar(true); avisar('Demo reiniciada.'); }
 };
@@ -310,13 +335,25 @@ document.addEventListener('submit', e => {
     const hora = hecha(id, 'entregar');
     encargo(id).prueba = c.dataset.hay ? { quien: d.quien, hora, firma: mini.toDataURL() } : null;
     cerrar(); pintar(); avisar(c.dataset.hay ? 'Entrega guardada con firma.' : 'Guardada sin firma. Quedará marcada en el cierre.');
-  } else if (f.id === 'mudanza' && modoCliente) {
-    let otro; try { otro = JSON.parse(localStorage.getItem(CLAVE)); } catch { /* sin almacenamiento */ }
-    S = otro && otro.dia === S.dia ? otro : S; S.mudanzas.push({ ...mudanza, nueva: true }); mudanza = null; guardar(true); pintar(true);
+  } else if (f.id === 'gasto') guardarGasto(f);
+  else if (f.id === 'deca') { encargo(+f.dataset.id).deca = d; guardar(); if (faltanDeca(d).length) { verDeca(+f.dataset.id); avisar('Faltan datos por rellenar.'); } else borradorDeca(+f.dataset.id); }
+  else if (f.id === 'mudanza' && modoCliente) {
+    enviada = enlace('#m=' + empaquetar(limpiarSolicitud(mudanza))); mudanza = null; pintar(true);
   }
 });
-// Si el cliente envía su solicitud en otra pestaña, aparece aquí
-addEventListener('storage', e => { if (e.key !== CLAVE || !e.newValue || modoCliente) return; S.mudanzas = JSON.parse(e.newValue).mudanzas; if (mudanza) mudanza = S.mudanzas.find(m => m.id === mudanza.id) || null; else if (vista === 'mudanzas') pintar(); });
+// Con la demo abierta en dos pestañas, manda la última que guardó
+addEventListener('storage', e => { if (e.key !== CLAVE || !e.newValue || modoCliente || seguido) return; S = JSON.parse(e.newValue); if (mudanza) mudanza = S.mudanzas.find(m => m.id === mudanza.id) || null; if (!$('#hoja').open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) pintar(); });
+
+function abrirEnlace() {
+  const m = location.hash.match(/^#([sm])=([\w-]+)$/); if (!m || modoCliente) return false;
+  const o = desempaquetar(m[2]);
+  if (m[1] === 's') { seguido = limpiarSeguimiento(o); if (!seguido) avisar('El enlace está incompleto. Pide que te lo envíen otra vez.'); pintar(true); return true; }
+  history.replaceState(null, '', location.pathname);
+  const x = limpiarSolicitud(o); if (!x) { avisar('El enlace está incompleto. Pide que te lo envíen otra vez.'); return false; }
+  const ya = S.mudanzas.find(y => y.id === x.id); if (!ya) S.mudanzas.push(x);
+  abrirMudanza(ya || x); avisar(ya ? 'Esta solicitud ya estaba guardada.' : 'Solicitud recibida.'); return true;
+}
+addEventListener('hashchange', abrirEnlace);
 
 if (modoCliente) mudanza = { id: 'c' + Date.now(), nombre: '', q: mudanzaVacia() };
-pintar();
+if (!abrirEnlace()) pintar();
