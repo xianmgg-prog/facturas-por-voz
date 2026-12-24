@@ -1,0 +1,60 @@
+// Todo es inventado: empresa, clientes, encargos y tarifas. Las posiciones de las zonas son aproximadas.
+const EMPRESA = { nombre: 'Fardel, recados y mudanzas', nif: 'B00000000', domicilio: 'Rúa Inventada, 1, 32000 Ourense', base: 'couto' };
+
+// zona: [nombre, latitud, longitud, calles y nombres que la identifican]
+const ZONAS = {
+  couto: ['O Couto', 42.3345, -7.8725, ['o couto', 'couto', 'peña trevinca']],
+  casco: ['Casco vello', 42.3362, -7.8640, ['casco vello', 'casco viejo', 'praza maior', 'plaza mayor', 'catedral', 'as burgas', 'rúa da paz']],
+  centro: ['Centro', 42.3400, -7.8645, ['centro', 'rúa do paseo', 'calle del paseo', 'san lázaro', 'progreso', 'juan xxiii', 'curros enríquez']],
+  habana: ['Avenida da Habana', 42.3390, -7.8690, ['avenida da habana', 'avenida de la habana', 'la habana', 'buenos aires']],
+  portugal: ['Avenida de Portugal', 42.3310, -7.8690, ['avenida de portugal', 'portugal']],
+  hospital: ['Zona del hospital', 42.3290, -7.8560, ['hospital', 'chuo', 'ramón puga']],
+  campus: ['Campus', 42.3440, -7.8535, ['campus', 'universidad', 'as lagoas', 'lagoas']],
+  ponte: ['A Ponte', 42.3515, -7.8715, ['a ponte', 'estación', 'avenida de santiago', 'avenida de las caldas', 'avenida das caldas']],
+  carballeira: ['A Carballeira', 42.3535, -7.8850, ['a carballeira', 'carballeira']],
+  marinamansa: ['Mariñamansa', 42.3255, -7.8625, ['mariñamansa']],
+  valenza: ['A Valenzá', 42.3150, -7.8850, ['a valenzá', 'valenzá', 'barbadás']],
+  seixalbo: ['Seixalbo', 42.3110, -7.8500, ['seixalbo']],
+  poligono: ['Polígono de San Cibrao', 42.3055, -7.8620, ['polígono', 'san cibrao']]
+};
+// Trazado orientativo del Miño a su paso por la ciudad
+const RIO = [[42.3600, -7.8360], [42.3530, -7.8500], [42.3472, -7.8610], [42.3460, -7.8700], [42.3470, -7.8780], [42.3466, -7.8900], [42.3478, -7.9100]];
+
+const TIPOS = { recado: 'Recado', paquete: 'Paquete', farmacia: 'Farmacia', voluminoso: 'Voluminoso' };
+const TARIFA = { recado: 7, paquete: 5.5, farmacia: 4.5, voluminoso: 32 };
+
+const CLIENTES = [
+  { id: 'farmacia', nombre: 'Farmacia Rosalía', zona: 'centro', tipo: 'farmacia', claves: ['farmacia rosalía', 'rosalía', 'farmacia'] },
+  { id: 'descanso', nombre: 'Colchones Morfeo', zona: 'poligono', tipo: 'voluminoso', claves: ['colchones morfeo', 'morfeo'] },
+  { id: 'gestoria', nombre: 'Gestoría Outeiro', zona: 'habana', tipo: 'recado', claves: ['gestoría outeiro', 'outeiro', 'gestoría'] },
+  { id: 'floristeria', nombre: 'Flores Camelia', zona: 'casco', tipo: 'paquete', claves: ['flores camelia', 'camelia', 'floristería'] },
+  { id: 'recambios', nombre: 'Recambios Loureiro', zona: 'poligono', tipo: 'paquete', claves: ['recambios loureiro', 'loureiro', 'recambios'] }
+];
+
+const MENSAJES = [
+  ['Farmacia', 'Hola, soy de Farmacia Rosalía. Tenemos 3 paquetes para llevar a Mariñamansa a nombre de Carmen Vila, antes de las 12. Gracias!'],
+  ['Colchón', 'Buenos días, de Colchones Morfeo. Hay que entregar un colchón en A Carballeira, para Luis Prado, antes de las 5 de la tarde'],
+  ['Particular', 'Hola, me llamo Marta Rey. ¿Podéis recoger un sobre en el hospital y llevarlo a la avenida de Portugal antes de la una?']
+];
+
+// cliente, tipo, zona de recogida, zona de entrega, destinatario, hora límite, bultos
+const HOY = [
+  ['farmacia', 'farmacia', 'centro', 'ponte', 'Elvira Campos', '', 1],
+  ['recambios', 'paquete', 'poligono', 'habana', 'Taller Norte', '11:00', 2],
+  ['gestoria', 'recado', 'habana', 'campus', 'Secretaría', '12:00', 1],
+  ['farmacia', 'farmacia', 'centro', 'marinamansa', 'Benito Salgado', '', 2],
+  ['descanso', 'voluminoso', 'poligono', 'valenza', 'Noa Feijóo', '', 1],
+  ['floristeria', 'paquete', 'casco', 'hospital', 'Lucía Pazos', '13:00', 1],
+  ['recambios', 'paquete', 'poligono', 'carballeira', 'Motos Pereira', '', 1]
+];
+const DESTINATARIOS = ['Elvira Campos', 'Taller Norte', 'Benito Salgado', 'Noa Feijóo', 'Lucía Pazos', 'Motos Pereira', 'Ramón Gil', 'Iria Sotelo', 'Pilar Novoa', 'Xoel Blanco'];
+
+// Inventario de mudanza: nombre, m³ por unidad, si suele haber que desmontarlo
+const MUEBLES = [
+  ['Salón', [['Sofá de 3 plazas', 1.8], ['Sillón', 0.7], ['Mesa de comedor', 0.9, 1], ['Silla', 0.2], ['Mueble de salón', 1.6, 1], ['Televisor', 0.2]]],
+  ['Dormitorios', [['Cama de matrimonio', 1.4, 1], ['Cama individual', 0.8, 1], ['Armario de 2 puertas', 1.3, 1], ['Cómoda', 0.6], ['Mesilla', 0.15]]],
+  ['Cocina', [['Nevera', 0.9], ['Lavadora', 0.5], ['Lavavajillas', 0.5], ['Horno o microondas', 0.15]]],
+  ['Otros', [['Caja mediana', 0.1], ['Escritorio', 0.7, 1], ['Estantería', 0.6, 1], ['Bicicleta', 0.4], ['Lámpara', 0.15]]]
+];
+const PISO_TIPO = { 'Sofá de 3 plazas': 1, 'Mesa de comedor': 1, 'Silla': 6, 'Mueble de salón': 1, 'Televisor': 1, 'Cama de matrimonio': 1, 'Cama individual': 2, 'Armario de 2 puertas': 3, 'Mesilla': 3, 'Nevera': 1, 'Lavadora': 1, 'Caja mediana': 35, 'Escritorio': 1, 'Estantería': 1 };
+const TARIFA_MUDANZA = { hora: 30, furgon: 120, km: 0.6, cubo: 20, iva: 21 };

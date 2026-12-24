@@ -5,3 +5,5 @@ Demo web para hacer facturas dictando. Todos los datos son inventados y se guard
 No necesita compilación: GitHub Pages sirve estos archivos tal cual desde la raíz de la rama `main`.
 
 Incluye jsPDF 2.5.1 y JSZip 3.10.1.
+
+En `encargos/` hay otra demo, independiente: encargos, reparto y mudanzas para empresas de mensajería.
