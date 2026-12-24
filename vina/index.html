@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Socalco, cuaderno de viña por voz (demo)</title>
+<meta name="description" content="Demo para bodegas y viticultores: dicta el tratamiento y queda apuntado. Datos inventados.">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#0E5A73">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="preload" href="fuentes/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="cabecera"><p><b>Socalco</b> <span>Datos inventados</span> <button data-ir="ajustes">Ajustes</button></p></header>
+<nav id="pestanas" aria-label="Secciones"></nav>
+<main id="app" tabindex="-1"></main>
+<dialog id="hoja" aria-labelledby="hoja-titulo"></dialog>
+<div id="aviso" role="status"></div>
+<noscript>Activa JavaScript para usar la demo.</noscript>
+<script src="../voz.js"></script>
+<script src="datos.js"></script>
+<script src="logica.js"></script>
+<script src="ia.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
